@@ -337,6 +337,7 @@ fn flush(state: &mut StreamState, bytes: &[u8]) -> DeferredFlush {
 fn chunk_bytes(chunk: &Chunk) -> Vec<u8> {
     match chunk.resolve() {
         crate::Value::String(text) => purust_core::purust_string_to_utf8_lossy(text).into_bytes(),
+        crate::Value::SharedString(text) => purust_core::purust_string_to_utf8_lossy(text.as_str()).into_bytes(),
         _ => chunk
             .unwrap_class::<Rc<Purs_Node_Buffer_Immutable::ImmutableBuffer>>()
             .bytes(),
@@ -528,7 +529,7 @@ pub fn Node_Stream_readChunkImpl() -> crate::UnknownType {
     crate::Value::Func3(purust_core::Func3::Shared(Rc::new(
         |use_buffer, use_string, chunk| {
             let chunk = unwrap_chunk_carrier(chunk);
-            if let crate::Value::String(_) = chunk.resolve() {
+            if chunk.as_str().is_some() {
                 use_string.unwrap_func1()(chunk)
             } else {
                 use_buffer.unwrap_func1()(chunk)
@@ -732,7 +733,7 @@ fn read_buffer(value: &crate::UnknownType, size: Option<usize>) -> crate::Unknow
     let stream = unbox_stream(value);
     match read_chunk(&stream, size) {
         Some(chunk) => match chunk.resolve() {
-            crate::Value::String(_) => panic!("Stream encoding should not be set"),
+            crate::Value::String(_) | crate::Value::SharedString(_) => panic!("Stream encoding should not be set"),
             _ => nullable_buffer(Some(chunk)),
         },
         None => nullable_buffer(None),
@@ -897,6 +898,10 @@ fn encode_string(text: &str, encoding: &crate::UnknownType) -> Vec<u8> {
     match encoding.resolve() {
         crate::Value::String(name) => {
             let name = Purs_Node_Encoding::purust_encoding_from_name(name);
+            purust_encoding_encode(name, text)
+        }
+        crate::Value::SharedString(name) => {
+            let name = Purs_Node_Encoding::purust_encoding_from_name(name.as_str());
             purust_encoding_encode(name, text)
         }
         _ => purust_core::purust_string_to_utf8_lossy(text).into_bytes(),
